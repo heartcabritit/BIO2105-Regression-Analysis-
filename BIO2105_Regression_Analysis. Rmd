@@ -1,0 +1,371 @@
+title: 'BIO2105: Chapter 9 — Regression Analysis'
+author: 'Student Name: Heart P. Cabritit | Section: 4'
+date: "`r Sys.Date()`"
+output:
+  pdf_document:
+    toc: true
+  word_document:
+    toc: true
+  html_document:
+    toc: true
+    toc_float: true
+    theme: flatly
+    highlight: tango
+subtitle: Correlation, Simple Linear Regression, and Residual Diagnostics (30 Points)
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width = 7,
+  fig.height = 5
+)
+```
+
+## Assignment & GitHub Submission Instructions
+
+This R Markdown file (`BIO2105_Regression_Analysis.Rmd`) accompanies the **BIO2105 Chapter 9: Regression Analysis** lecture. All datasets used below (`trees` and `women`) are built directly into base R—no external packages or CSV downloads are required.
+
+1.  **Complete the Analysis:** Run each code chunk step by step in RStudio and replace the bullet prompts in every **Your Interpretation** block with your own statistical conclusions.
+2.  **Knit the Report:** Click **Knit** in RStudio to render this file into `BIO2105_Regression_Analysis.html` (or `.pdf`). Verify that all tables, equations, and plots display properly without errors.
+3.  **Organize Your GitHub Repository:** Push your completed files to a **public** GitHub repository named **`BIO2105-Regression-Analysis`** with the following structure:
+
+``` text
+BIO2105-Regression-Analysis/
+|-- README.md                            (Mandatory)
+|-- BIO2105_Regression_Analysis.R        (Mandatory)
+|-- BIO2105_Regression_Analysis.Rmd      (Recommended / Starter Template)
+|-- BIO2105_Regression_Analysis.html     (Mandatory: .html or .pdf rendered report)
+`-- data/                                (Optional)
+```
+
+4.  **Submit on Canvas:** Copy your public GitHub repository URL (e.g., `https://github.com/your-username/BIO2105-Regression-Analysis`) and submit it as a **Website URL** on Canvas before the deadline. *(Note: Submitting standalone `.R` files or screenshots directly to Canvas results in a 4-point deduction.)*
+
+------------------------------------------------------------------------
+
+# Part I: Black Cherry Trees Dataset (`trees`) — 18 Points
+
+The built-in `trees` dataset contains measurements of diameter (`Girth`, in inches at 4 ft 6 in above ground), `Height` (in feet), and timber `Volume` (in cubic feet) for $n = 31$ felled black cherry trees. Here, we investigate whether tree girth ($x$) can predict timber volume ($y$).
+
+### Task 1: Variable Roles & Data Exploration (2 Points)
+
+- **Goal:** Inspect the dataset structure and define the predictor ($x$) and response ($y$) variables.
+
+```{r part1-task1}
+# Load built-in dataset
+data(trees)
+
+# Inspect first few rows, structure, and summary statistics
+head(trees)
+str(trees)
+summary(trees[, c("Girth", "Volume")])
+```
+
+> **Your Interpretation (Task 1):**
+>
+> - The predictor ($x$) is `Girth`, the trunk diameter measured in **inches**. The response ($y$) is `Volume`, the timber volume measured in **cubic feet**. Girth is the natural predictor because it is easy to measure on a standing tree, while volume is hard to measure directly.
+> - Correlation is symmetric because $r = \frac{1}{n-1}\sum z_x z_y$ multiplies the standardized values of $x$ and $y$, and multiplication is commutative, so $r(x,y) = r(y,x)$. Regression is not symmetric because OLS minimizes the squared *vertical* errors in $y$, so regressing $y$ on $x$ gives a different line (slope $r\,s_y/s_x$) than regressing $x$ on $y$ (slope $r\,s_x/s_y$), unless $|r| = 1$.
+
+------------------------------------------------------------------------
+
+### Task 2: Scatter Plot with Fitted Regression Line (3 Points)
+
+- **Goal:** Visualize the linear relationship between `Girth` ($x$) and `Volume` ($y$) and overlay the Ordinary Least Squares (OLS) regression line.
+
+```{r part1-task2}
+# Fit simple linear regression model
+tree_model <- lm(Volume ~ Girth, data = trees)
+
+# Create scatter plot with OLS regression line
+plot(trees$Girth, trees$Volume,
+     xlab = "Tree Girth (inches)",
+     ylab = "Timber Volume (cubic feet)",
+     main = "Black Cherry Trees: Girth vs. Timber Volume (n = 31)",
+     pch = 19, col = "steelblue", cex = 1.2)
+
+grid(col = "gray80")
+abline(tree_model, col = "darkorange", lwd = 2)
+
+legend("topleft",
+       legend = c("Observed Trees", "OLS Regression Line"),
+       pch = c(19, NA),
+       lty = c(NA, 1),
+       col = c("steelblue", "darkorange"),
+       lwd = c(NA, 2))
+```
+
+> **Your Interpretation (Task 2):**
+>
+> - The relationship is **positive** (volume increases as girth increases), **approximately linear**, and **strong**, since the points cluster tightly around the fitted line. There is a slight upward curve (the smallest trees sit just below the line and the largest tree sits above it), but a straight line describes the overall trend well.
+
+------------------------------------------------------------------------
+
+### Task 3: Pearson's Correlation Coefficient ($r$) — Built-in vs. Manual Formula (3 Points)
+
+- **Goal:** Compute Pearson's $r$ using `cor()`, verify it manually using the standardized average product formula, and test for statistical significance using `cor.test()`.
+
+$$r = \frac{1}{n-1}\sum_{i=1}^{n}\left(\frac{x_i - \bar{x}}{s_x}\right)\left(\frac{y_i - \bar{y}}{s_y}\right)$$
+
+```{r part1-task3}
+# Built-in Pearson correlation
+r_builtin <- cor(trees$Girth, trees$Volume)
+print(paste("Built-in correlation r =", round(r_builtin, 4)))
+
+# Manual calculation using standardized units
+n <- nrow(trees)
+x_bar <- mean(trees$Girth)
+y_bar <- mean(trees$Volume)
+s_x <- sd(trees$Girth)
+s_y <- sd(trees$Volume)
+
+r_manual <- (1 / (n - 1)) * sum(((trees$Girth - x_bar) / s_x) * ((trees$Volume - y_bar) / s_y))
+print(paste("Manual correlation r   =", round(r_manual, 4)))
+
+# Significance test for correlation
+cor.test(trees$Girth, trees$Volume)
+```
+
+> **Your Interpretation (Task 3):**
+>
+> - The built-in and manual calculations match: $r = 0.9671$. This indicates a **very strong positive linear association** between girth and volume.
+> - From `cor.test()`: $t = 20.478$, $df = 29$, $p < 2.2 \times 10^{-16}$, with a 95% CI for $\rho$ of $(0.9323,\ 0.9842)$. The correlation is highly statistically significant.
+
+------------------------------------------------------------------------
+
+### Task 4: Invariance Under Linear Transformation (2 Points)
+
+- **Goal:** Verify the theorem $r(cx + d, ay + b) = r(x, y)$ for $c > 0, a > 0$ by converting `Girth` from inches to centimeters ($1\text{ in} = 2.54\text{ cm}$) and `Volume` from cubic feet to liters ($1\text{ ft}^3 = 28.3168\text{ L}$).
+
+```{r part1-task4}
+# Convert units (linear scaling with positive constants)
+girth_cm <- 2.54 * trees$Girth
+volume_L <- 28.3168 * trees$Volume
+
+# Compare correlation before and after unit conversion
+r_metric <- cor(girth_cm, volume_L)
+
+print(paste("Original r (in, ft^3):", round(r_builtin, 4)))
+print(paste("Metric r   (cm, L)   :", round(r_metric, 4)))
+print(paste("Absolute difference  :", abs(r_builtin - r_metric)))
+
+# Slope after unit conversion (to show the slope is NOT invariant)
+b1_metric <- coef(lm(volume_L ~ girth_cm))[2]
+print(paste("Original slope b1 (ft^3 per in):", round(coef(tree_model)[2], 4)))
+print(paste("Metric slope b1 (L per cm)     :", round(b1_metric, 4)))
+```
+
+> **Your Interpretation (Task 4):**
+>
+> - After converting to centimeters and liters, $r = 0.9671$ is unchanged (the difference is about $10^{-16}$, which is only floating-point rounding error). This follows from the **invariance theorem for linear transformations**: for $c > 0$ and $a > 0$, $r(cx + d, ay + b) = r(x, y)$. Changing units rescales $x$ and $y$ and shifts their means and standard deviations by the same factors, but the standardized values ($z$-scores) used to compute $r$ stay the same.
+> - The regression slope is **not** invariant. It changes by the factor $28.3168 / 2.54 \approx 11.1483$, from $5.0659$ ft³ per inch to about $56.4759$ L per cm, because $b_1$ depends on the units of both $x$ and $y$.
+
+------------------------------------------------------------------------
+
+### Task 5: Simple Linear Regression Estimation & Centroid Property (3 Points)
+
+- **Goal:** Extract the OLS estimates $b_0$ and $b_1$, verify $b_1 = r \cdot (s_y / s_x)$, and confirm that the regression line passes through the centroid $(\bar{x}, \bar{y})$.
+
+```{r part1-task5}
+# Extract model coefficients
+coeffs <- coef(tree_model)
+b0 <- coeffs[1]
+b1 <- coeffs[2]
+print(round(coeffs, 4))
+
+# Verify slope relationship with r: b1 = r * (s_y / s_x)
+b1_from_r <- r_builtin * (s_y / s_x)
+print(paste("Slope from lm()        :", round(b1, 4)))
+print(paste("Slope from r*(s_y/s_x) :", round(b1_from_r, 4)))
+
+# Verify regression line passes through (x_bar, y_bar)
+y_hat_at_xbar <- b0 + b1 * x_bar
+print(paste("Sample mean y_bar      :", round(y_bar, 4)))
+print(paste("Predicted y at x_bar   :", round(y_hat_at_xbar, 4)))
+```
+
+> **Your Interpretation (Task 5):**
+>
+> - The fitted regression equation is $\hat{y} = -36.9435 + 5.0659\,x$, i.e., $\widehat{\text{Volume}} = -36.9435 + 5.0659 \times \text{Girth}$.
+> - Both checks hold: the slope from `lm()` equals $r \cdot s_y/s_x = 5.0659$, and the line passes through the centroid, since the predicted value at $\bar{x} = 13.2484$ equals $\bar{y} = 30.1710$.
+> - **Slope:** each additional inch of girth is associated with an average increase of about $5.07$ cubic feet in timber volume.
+> - **Intercept:** $b_0 = -36.9435$ is the predicted volume at zero girth. It has no physical meaning, since a tree cannot have negative volume and $x = 0$ is far outside the observed range (8.3 to 20.6 inches). It only serves to position the line.
+
+------------------------------------------------------------------------
+
+### Task 6: Coefficient of Determination ($R^2$) (2 Points)
+
+- **Goal:** Compute $R^2$ from the model summary and verify that $R^2 = r^2$ in simple linear regression.
+
+```{r part1-task6}
+r_squared <- summary(tree_model)$r.squared
+print(paste("R-squared from summary():", round(r_squared, 4)))
+print(paste("r^2 from correlation   :", round(r_builtin^2, 4)))
+```
+
+> **Your Interpretation (Task 6):**
+>
+> - $R^2 = 0.9353$, which equals $r^2$ as expected. About **93.53%** of the variation in timber volume is explained by its linear relationship with trunk girth. The remaining 6.47% is due to other factors not in the model (for example, tree height and shape) and random variation.
+
+------------------------------------------------------------------------
+
+### Task 7: Inference for Slope & Confidence vs. Prediction Intervals (3 Points)
+
+- **Goal:** Test $H_0: \beta_1 = 0$, compute the 95% confidence interval for $\beta_1$, and compare 95% confidence intervals (for mean response) against 95% prediction intervals (for individual trees) at `Girth = c(10, 14, 18)` inches.
+
+```{r part1-task7}
+# Full regression summary and 95% CI for parameters
+summary(tree_model)
+round(confint(tree_model, level = 0.95), 4)
+
+# New girth values for prediction
+new_trees <- data.frame(Girth = c(10, 14, 18))
+
+# 95% Confidence Interval for MEAN volume
+ci_mean <- predict(tree_model, newdata = new_trees, interval = "confidence", level = 0.95)
+print("95% Confidence Intervals (Mean Response):")
+print(round(ci_mean, 4))
+
+# 95% Prediction Interval for INDIVIDUAL tree volume
+pi_indiv <- predict(tree_model, newdata = new_trees, interval = "prediction", level = 0.95)
+print("95% Prediction Intervals (Individual Response):")
+print(round(pi_indiv, 4))
+
+# Interval widths at Girth = 14 inches
+width_ci <- ci_mean[2, "upr"] - ci_mean[2, "lwr"]
+width_pi <- pi_indiv[2, "upr"] - pi_indiv[2, "lwr"]
+print(paste("CI width at Girth = 14:", round(width_ci, 4)))
+print(paste("PI width at Girth = 14:", round(width_pi, 4)))
+```
+
+> **Your Interpretation (Task 7):**
+>
+> - **Hypotheses:** $H_0: \beta_1 = 0$ (no linear relationship) vs. $H_a: \beta_1 \neq 0$.
+> - **Test result:** $t = 20.48$ with $df = 29$ and $p < 2 \times 10^{-16}$. Since $p < 0.05$, we **reject $H_0$** and conclude there is a significant linear relationship between girth and volume.
+> - **Confidence interval for the slope:** the 95% CI for $\beta_1$ is $(4.5599,\ 5.5718)$. It does not contain $0$, which agrees with rejecting $H_0$ at $\alpha = 0.05$.
+> - **CI vs. PI at Girth = 14 in:** the predicted volume is $33.9785$ ft³. The 95% CI for the **mean** volume is $(32.371,\ 35.586)$, a width of about $3.215$, while the 95% PI for an **individual** tree is $(25.135,\ 42.822)$, a width of about $17.687$.
+> - **Why the PI is wider:** the standard errors are $SE_{\text{mean}} = s\sqrt{\frac{1}{n} + \frac{(x_0 - \bar{x})^2}{S_{xx}}}$ and $SE_{\text{pred}} = s\sqrt{1 + \frac{1}{n} + \frac{(x_0 - \bar{x})^2}{S_{xx}}}$. The extra "$1$" under the square root accounts for the random variation of a single new tree around the true line, on top of the uncertainty in estimating the mean. A confidence interval only captures the second part, so the prediction interval is always wider.
+
+------------------------------------------------------------------------
+
+# Part II: American Women Height & Weight Dataset (`women`) — 12 Points
+
+The built-in `women` dataset provides average weights (`weight`, in lbs) for American women aged 30–39 across $n = 15$ discrete heights (`height`, in inches, from 58 to 72 inches). We fit a simple linear regression predicting `weight` ($y$) from `height` ($x$) and evaluate model assumptions.
+
+### Task 8: Model Fitting & Scatter Plot (3 Points)
+
+- **Goal:** Fit `lm(weight ~ height, data = women)`, inspect the model summary, and plot the data with the fitted line.
+
+```{r part2-task8}
+data(women)
+head(women)
+
+women_model <- lm(weight ~ height, data = women)
+summary(women_model)
+
+plot(women$height, women$weight,
+     xlab = "Height (inches)",
+     ylab = "Weight (lbs)",
+     main = "American Women (Ages 30-39): Height vs. Weight (n = 15)",
+     pch = 19, col = "steelblue", cex = 1.2)
+grid(col = "gray80")
+abline(women_model, col = "darkorange", lwd = 2)
+legend("topleft",
+       legend = c("Observed Data", "OLS Regression Line"),
+       pch = c(19, NA), lty = c(NA, 1),
+       col = c("steelblue", "darkorange"), lwd = c(NA, 2))
+```
+
+> **Your Interpretation (Task 8):**
+>
+> - The fitted equation is $\hat{y} = -87.5167 + 3.4500\,x$, i.e., $\widehat{\text{weight}} = -87.5167 + 3.4500 \times \text{height}$. The coefficient of determination is $R^2 = 0.9910$, and the slope is highly significant ($t = 37.85$, $p = 1.09 \times 10^{-14}$).
+> - Based on $R^2$ and the scatter plot alone, the linear fit looks **very strong**: the points lie very close to the line, with about 99.1% of the variation in weight explained by height. The plot does hint at slight curvature, which Task 10 examines.
+
+------------------------------------------------------------------------
+
+### Task 9: ANOVA Table & Sum of Squares Decomposition (4 Points)
+
+- **Goal:** Generate the ANOVA table via `anova()` and manually verify the sum-of-squares identity:
+
+$$SS_{\text{Total}} = SS_{\text{Regression}} + SS_{\text{Error}}$$
+
+```{r part2-task9}
+# Built-in ANOVA table
+anova(women_model)
+
+# Manual sum of squares calculation using fitted() and residuals()
+y_obs  <- women$weight
+y_hat  <- fitted(women_model)
+res    <- residuals(women_model)
+y_mean <- mean(y_obs)
+
+ss_total <- sum((y_obs - y_mean)^2)
+ss_reg   <- sum((y_hat - y_mean)^2)
+ss_error <- sum(res^2)
+
+print(paste("SS_Total             :", round(ss_total, 4)))
+print(paste("SS_Reg               :", round(ss_reg, 4)))
+print(paste("SS_Error             :", round(ss_error, 4)))
+print(paste("SS_Reg + SS_Error    :", round(ss_reg + ss_error, 4)))
+print(paste("R^2 = SS_Reg/SS_Total:", round(ss_reg / ss_total, 4)))
+
+# Verify F = t^2
+f_value <- anova(women_model)$"F value"[1]
+t_value <- summary(women_model)$coefficients["height", "t value"]
+print(paste("F from ANOVA :", round(f_value, 4)))
+print(paste("t^2 (slope)  :", round(t_value^2, 4)))
+```
+
+> **Your Interpretation (Task 9):**
+>
+> - The sums of squares are $SS_{\text{Reg}} = 3332.7000$, $SS_{\text{Error}} = 30.2333$, and $SS_{\text{Total}} = 3362.9333$. They satisfy $SS_{\text{Total}} = SS_{\text{Reg}} + SS_{\text{Error}}$, and $R^2 = 3332.7000 / 3362.9333 = 0.9910$.
+> - The ANOVA table gives $F = 1433$ on $1$ and $13$ degrees of freedom ($p = 1.09 \times 10^{-14}$). The squared slope $t$-statistic from Task 8 is $37.85^2 \approx 1433$, so $F = t^2$ as expected for simple linear regression (the two tests are equivalent).
+
+------------------------------------------------------------------------
+
+### Task 10: Residual Diagnostics & Assumption Checking (5 Points)
+
+- **Goal:** Inspect the **Residuals vs. Fitted** plot and the **Normal Q–Q** plot to check linearity, constant variance (homoscedasticity), and normality of residuals.
+
+```{r part2-task10, fig.height=6}
+# 2x2 standard R diagnostic panel
+par(mfrow = c(2, 2))
+plot(women_model)
+par(mfrow = c(1, 1))
+
+# Dedicated Residuals vs. Fitted plot with zero reference line
+plot(fitted(women_model), residuals(women_model),
+     xlab = "Fitted Values (lbs)",
+     ylab = "Residuals (lbs)",
+     main = "Residuals vs. Fitted Values (women_model)",
+     pch = 19, col = "steelblue", cex = 1.2)
+grid(col = "gray80")
+abline(h = 0, col = "red", lty = 2, lwd = 2)
+
+# Dedicated Normal Q-Q plot of the residuals
+qqnorm(residuals(women_model),
+       main = "Normal Q-Q Plot of Residuals (women_model)",
+       xlab = "Theoretical Quantiles",
+       ylab = "Sample Quantiles (Residuals)",
+       pch = 19, col = "steelblue", cex = 1.2)
+qqline(residuals(women_model), col = "red", lty = 2, lwd = 2)
+```
+
+> **Your Interpretation (Task 10):**
+>
+> - **Linearity & Constant Variance:** The Residuals vs. Fitted plot does **not** show random scatter around zero. The residuals form a clear systematic **U-shaped curve**: positive at low fitted values, negative in the middle, and positive again at high fitted values. This violates the **linearity assumption** (the mean of the errors is not zero at every $x$). The pattern appears because the true relationship between height and weight is slightly curved, so a straight line over-predicts in the middle of the range and under-predicts at both ends. The spread of the residuals looks roughly constant, so there is no strong sign of non-constant variance.
+> - **Normality:** In the Normal Q–Q plot, the points follow the diagonal line reasonably well through the middle, but a few points (observations 8, 1, and 15) deviate at the tails. With only $n = 15$ observations this is a mild departure, so the normality assumption holds **reasonably well**, though not perfectly.
+> - **Conclusion:** A high $R^2$ only says how much variation the line explains. It does not show that the model form is correct, so a model can have $R^2 > 0.99$ and still violate the linearity assumption, as seen here. A **quadratic (polynomial) model**, for example `lm(weight ~ height + I(height^2), data = women)`, would likely describe weight as a function of height better, since it can capture the curvature in the data.
+
+------------------------------------------------------------------------
+
+## Final Submission Checklist
+
+Before submitting your GitHub URL on Canvas, verify that you have completed every item below:
+
+- [ ] Public GitHub repository **`BIO2105-Regression-Analysis`** contains all mandatory files (`README.md`, `BIO2105_Regression_Analysis.R`, `BIO2105_Regression_Analysis.Rmd`, and `BIO2105_Regression_Analysis.html` or `.pdf`).
+- [ ] `README.md` clearly describes the project objectives, repository structure, and steps to reproduce the analysis.
+- [ ] Knitted report (`.html` or `.pdf`) displays all code outputs, tables, and diagnostic plots without errors.
+- [ ] All $t$-statistics, $F$-statistics, degrees of freedom, $p$-values, confidence/prediction intervals, and $R^2$ values are accurately reported in your written interpretations.
+- [ ] Public GitHub repository URL is submitted on Canvas before the deadline.
